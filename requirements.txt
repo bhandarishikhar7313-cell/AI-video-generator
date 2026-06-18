@@ -1,0 +1,10 @@
+diffusers==0.38.0
+edge_tts==7.2.8
+Flask==3.1.3
+flask_cors==6.0.2
+moviepy==2.2.1
+proglog==0.1.12
+protobuf==7.35.1
+python-dotenv==1.2.2
+Requests==2.34.2
+torch==2.5.1+cu121
