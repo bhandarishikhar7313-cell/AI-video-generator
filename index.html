@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NewsReel AI — Video Generator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<script>
+(function blockLiveServerReloadsDuringWork() {
+  const NativeWebSocket = window.WebSocket;
+  if (!NativeWebSocket) return;
+
+  function isBusy() {
+    return localStorage.getItem('newsreel-ai-busy') === '1';
+  }
+
+  function isReloadMessage(data) {
+    return typeof data === 'string' && /reload|refresh|full-reload|css-change/i.test(data);
+  }
+
+  window.WebSocket = function(url, protocols) {
+    const socket = protocols ? new NativeWebSocket(url, protocols) : new NativeWebSocket(url);
+    const nativeAddEventListener = socket.addEventListener.bind(socket);
+
+    socket.addEventListener = function(type, listener, options) {
+      if (type === 'message' && typeof listener === 'function') {
+        return nativeAddEventListener(type, function(event) {
+          if (isBusy() && isReloadMessage(event.data)) {
+            console.warn('Blocked Live Server reload while NewsReel AI is generating.');
+            return;
+          }
+          return listener.call(this, event);
+        }, options);
+      }
+      return nativeAddEventListener(type, listener, options);
+    };
+
+    let guardedOnMessage = null;
+    Object.defineProperty(socket, 'onmessage', {
+      get() { return guardedOnMessage; },
+      set(handler) {
+        guardedOnMessage = typeof handler === 'function'
+          ? function(event) {
+              if (isBusy() && isReloadMessage(event.data)) {
+                console.warn('Blocked Live Server reload while NewsReel AI is generating.');
+                return;
+              }
+              return handler.call(socket, event);
+            }
+          : handler;
+      }
+    });
+
+    return socket;
+  };
+
+  window.WebSocket.prototype = NativeWebSocket.prototype;
+  Object.keys(NativeWebSocket).forEach(key => {
+    window.WebSocket[key] = NativeWebSocket[key];
+  });
+})();
+</script>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    NewsReel <span style="color:#a78bfa;">AI</span>
+  </div>
+  <div class="badge">TASK 1 — VIDEO GENERATOR</div>
+</header>
+
+<!-- HERO -->
+<div class="hero">
+  <h1>Turn Breaking News<br>into <span>Video Reels</span></h1>
+  <p>Scrape → Script → Generate — fully automated AI video pipeline</p>
+  <!-- Pipeline indicator -->
+  <div class="pipeline">
+    <div class="step active" id="step1"><div class="step-num">1</div><span>Fetch News</span></div>
+    <div class="step-arrow">→</div>
+    <div class="step" id="step2"><div class="step-num">2</div><span>Script</span></div>
+    <div class="step-arrow">→</div>
+    <div class="step" id="step3"><div class="step-num">3</div><span>Images</span></div>
+    <div class="step-arrow">→</div>
+    <div class="step" id="step4"><div class="step-num">4</div><span>Video</span></div>
+  </div>
+</div>
+
+<main>
+
+  <!-- CARD 1: NEWS FEED -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon icon-news">📰</div>
+      <div>
+        <div class="card-title">Trending News</div>
+        <div class="card-sub">Select a category then pick a story</div>
+      </div>
+    </div>
+
+    <div class="category-pills">
+      <div class="pill active" onclick="setCategory(this,'technology')">Tech</div>
+      <div class="pill" onclick="setCategory(this,'business')">Business</div>
+      <div class="pill" onclick="setCategory(this,'science')">Science</div>
+      <div class="pill" onclick="setCategory(this,'health')">Health</div>
+      <div class="pill" onclick="setCategory(this,'sports')">Sports</div>
+    </div>
+
+    <button type="button" class="btn btn-primary btn-sm" onclick="fetchNews()" id="fetchBtn">
+      <span id="fetchBtnIcon">⚡</span> Fetch Headlines
+    </button>
+
+    <div id="newsList" class="news-list" style="margin-top:1rem;">
+      <div class="empty">
+        <div class="empty-icon">📡</div>
+        <p>Click "Fetch Headlines" to load trending stories</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARD 2: SCRIPT GENERATOR -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon icon-script">✍️</div>
+      <div>
+        <div class="card-title">AI Script Generator</div>
+        <div class="card-sub">Claude writes your 60-sec video script</div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:1rem;">
+      <label>Story title</label>
+      <input type="text" id="storyTitle" placeholder="Paste or type a headline..."/>
+    </div>
+    <div style="margin-bottom:1rem;">
+      <label>Description / context</label>
+      <textarea id="storyDesc" placeholder="Brief description of the story..."></textarea>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" onclick="generateScript()" id="scriptBtn">
+      <span id="scriptBtnIcon">🤖</span> Generate Script
+    </button>
+
+    <div id="scriptOutput" style="margin-top:1.2rem;">
+      <div class="empty">
+        <div class="empty-icon">📝</div>
+        <p>Select a story or enter a headline above</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARD 3: IMAGES -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon icon-image">🖼️</div>
+      <div>
+        <div class="card-title">Scene Images</div>
+      </div>
+    </div>
+    <div id="imagesGrid">
+      <div class="empty">
+        <div class="empty-icon">🎨</div>
+        <p>Images appear after script generation</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CARD 4: VIDEO OUTPUT -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon icon-video">🎬</div>
+      <div>
+        <div class="card-title">Generated Video</div>
+        <div class="card-sub">30–60 second MP4 reel</div>
+      </div>
+    </div>
+
+    <div class="video-wrap" id="videoWrap">
+      <div class="video-placeholder">
+        <div class="big-icon">▶️</div>
+        <p>Your video will appear here</p>
+      </div>
+    </div>
+
+    <div id="videoProgress" style="display:none;">
+      <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar" style="width:0%"></div></div>
+      <div class="status-row"><div class="dot orange" id="statusDot"></div><span id="statusText">Preparing...</span></div>
+    </div>
+
+    <div style="margin-top:1rem; display:flex; gap:.75rem; flex-wrap:wrap;">
+      <button type="button" class="btn btn-danger" onclick="createVideo()" id="videoBtn" disabled>
+        <span id="videoBtnIcon">🎬</span> Create Video
+      </button>
+      <button type="button" class="btn btn-success btn-sm" onclick="downloadVideo()" id="downloadBtn" style="display:none;">
+        ⬇️ Download MP4
+      </button>
+    </div>
+  </div>
+
+</main>
+
+<div class="image-preview-modal" id="imagePreview" onclick="closeImagePreview()">
+  <button type="button" class="image-preview-close" onclick="closeImagePreview()">x</button>
+  <img id="imagePreviewImg" src="" alt="scene preview" onclick="event.stopPropagation()"/>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
